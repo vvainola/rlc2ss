@@ -2,6 +2,7 @@
 
 #include "diode_continuity.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -132,6 +133,26 @@ TEST_CASE("Greedy diode continuity handles several simultaneous diode changes") 
     CHECK(selection.mask == 0b010101);
     // Distance enumeration would evaluate 42 masks before accepting three changes.
     CHECK(evaluations == 19);
+}
+
+TEST_CASE("Greedy diode continuity progresses when residuals are equal") {
+    // Each diode gives the path for one of two inductors with equal residuals,
+    // so a single toggle leaves the max unchanged and only lowers the sum.
+    auto evaluator = [](uint64_t mask) {
+        double const residual_0 = (mask & 0b01) != 0 ? 0.0 : 1.0;
+        double const residual_1 = (mask & 0b10) != 0 ? 0.0 : 1.0;
+        return DiodeContinuityMetrics{
+            .discontinuity                 = std::max(residual_0, residual_1),
+            .complementarity_violation     = 0.0,
+            .discontinuity_sum             = residual_0 + residual_1,
+            .complementarity_violation_sum = 0.0,
+        };
+    };
+
+    auto selection = rlc2ss::tryGreedyDiodeMask(2, 0, 1e-9, evaluator);
+
+    REQUIRE(selection.found);
+    CHECK(selection.mask == 0b11);
 }
 
 TEST_CASE("Greedy diode continuity improves complementarity once continuity passes") {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,17 @@ namespace rlc2ss {
 
 inline constexpr double DIODE_CONTINUITY_TOLERANCE = 1e-9;
 
+// Max and sum of the positive parts of a set of residuals
+struct Residual {
+    double max = 0.0;
+    double sum = 0.0;
+
+    void add(double residual) {
+        max = std::max(max, residual);
+        sum += std::max(residual, 0.0);
+    }
+};
+
 struct DiodeContinuityMetrics {
     // Max mismatch between instantaneous inductor output currents and the
     // stored inductor states for one candidate diode mask.
@@ -19,6 +31,11 @@ struct DiodeContinuityMetrics {
     // Positive values mean the candidate violates diode complementarity:
     // either a closed diode conducts backward or an open diode is forward-biased.
     double complementarity_violation = std::numeric_limits<double>::infinity();
+
+    // Sums over all inductors and diodes, used to rank greedy toggles.
+    // Default to the max values.
+    double discontinuity_sum = discontinuity;
+    double complementarity_violation_sum = complementarity_violation;
 };
 
 struct DiodeContinuitySelection {
@@ -51,8 +68,8 @@ uint64_t releaseReverseCurrentDiodeMask(uint64_t initial_closed_diode_mask,
     return closed_diode_mask;
 }
 
-// Follow the best single-diode toggle while the residual strictly improves.
-// Continuity takes priority; residuals within tolerance score as zero.
+// Follow the best single-diode toggle while the summed residual strictly improves.
+// Continuity takes priority; residuals whose max is within tolerance score as zero.
 template <typename EvaluateMask>
 DiodeContinuitySelection tryGreedyDiodeMask(size_t diode_count,
                                            uint64_t mask,
@@ -63,8 +80,8 @@ DiodeContinuitySelection tryGreedyDiodeMask(size_t diode_count,
     }
     auto score = [tolerance](DiodeContinuityMetrics const& metrics) {
         return std::pair{
-            metrics.discontinuity <= tolerance ? 0.0 : metrics.discontinuity,
-            metrics.complementarity_violation <= tolerance ? 0.0 : metrics.complementarity_violation,
+            metrics.discontinuity <= tolerance ? 0.0 : metrics.discontinuity_sum,
+            metrics.complementarity_violation <= tolerance ? 0.0 : metrics.complementarity_violation_sum,
         };
     };
     auto metrics = evaluate_mask(mask);

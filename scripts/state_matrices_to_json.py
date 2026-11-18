@@ -185,7 +185,7 @@ def render_diode_continuity_methods(
             """, indent=TAB)
             output_idx = ss.outputs.index(state)
             inductor_discontinuity_body += render_cxx_snippet(f"""
-                discontinuity = std::max(discontinuity, std::abs(outputs.data[{output_idx}] - states.data[{i}]));
+                discontinuity.add(std::abs(outputs.data[{output_idx}] - states.data[{i}]));
             """, indent=TAB)
             sign_bit_idx += 2
 
@@ -276,9 +276,9 @@ def render_diode_continuity_methods(
             }}
         }}
 
-        double inductorCurrentDiscontinuity({class_name}::Outputs const& outputs,
-                                            {class_name}::States const& states) {{
-            double discontinuity = 0.0;
+        rlc2ss::Residual inductorCurrentDiscontinuity({class_name}::Outputs const& outputs,
+                                                      {class_name}::States const& states) {{
+            rlc2ss::Residual discontinuity;
             // Inductor current is continuous. The generated state vector stores
             // every inductor current, including dependent inductors, so continuity
             // can be checked without topology-specific knowledge.
@@ -349,12 +349,12 @@ def render_diode_continuity_methods(
             auto diode_complementarity_violation = [&inputs, external_closed_switch_mask](
                 uint64_t solver_closed_diode_mask,
                 {class_name}::Outputs const& outputs) {{
-                double violation = 0.0;
+                rlc2ss::Residual violation;
                 for (size_t diode_idx = 0; diode_idx < {diode_count}; ++diode_idx) {{
                     if ((solver_closed_diode_mask & (uint64_t{{1}} << diode_idx)) != 0) {{
-                        violation = std::max(violation, -diodeCurrent(diode_idx, outputs));
+                        violation.add(-diodeCurrent(diode_idx, outputs));
                     }} else if (!diodeExternalClosed(diode_idx, external_closed_switch_mask)) {{
-                        violation = std::max(violation, diodeForwardOverdrive(diode_idx, outputs, inputs));
+                        violation.add(diodeForwardOverdrive(diode_idx, outputs, inputs));
                     }}
                 }}
                 return violation;
@@ -369,13 +369,15 @@ def render_diode_continuity_methods(
                 uint64_t switch_mask = completeTopologyMask(external_closed_switch_mask, solver_closed_diode_mask);
                 {class_name}::Outputs instantaneous_outputs =
                     calcInstantaneousOutputs(components, states, inputs, switch_mask);
-                double discontinuity = inductorCurrentDiscontinuity(instantaneous_outputs, states);
-                double complementarity_violation = diode_complementarity_violation(solver_closed_diode_mask, instantaneous_outputs);
-                best_attempt_discontinuity = std::min(best_attempt_discontinuity, discontinuity);
-                best_attempt_complementarity_violation = std::min(best_attempt_complementarity_violation, complementarity_violation);
+                rlc2ss::Residual discontinuity = inductorCurrentDiscontinuity(instantaneous_outputs, states);
+                rlc2ss::Residual complementarity_violation = diode_complementarity_violation(solver_closed_diode_mask, instantaneous_outputs);
+                best_attempt_discontinuity = std::min(best_attempt_discontinuity, discontinuity.max);
+                best_attempt_complementarity_violation = std::min(best_attempt_complementarity_violation, complementarity_violation.max);
                 return rlc2ss::DiodeContinuityMetrics{{
-                    .discontinuity = discontinuity,
-                    .complementarity_violation = complementarity_violation,
+                    .discontinuity = discontinuity.max,
+                    .complementarity_violation = complementarity_violation.max,
+                    .discontinuity_sum = discontinuity.sum,
+                    .complementarity_violation_sum = complementarity_violation.sum,
                 }};
             }};
 
