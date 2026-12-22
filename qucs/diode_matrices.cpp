@@ -445,7 +445,7 @@ std::optional<rlc2ss::ZeroCrossingEvent> Model_diode::checkZeroCrossingEvents(Mo
 
 Model_diode::Model_diode(Components const& c)
     : components(c),
-      _M_components_DO_NOT_TOUCH(c) {
+      m_previous_components(c) {
 }
 
 
@@ -548,7 +548,7 @@ void Model_diode::stepWithZeroCrossingDetection(double dt) {
             // Inputs may have changed since the last step. Refresh dependent
             // states using the previous topology before checking the
             // requested topology for continuity.
-            outputs.data = calcInstantaneousOutputs(components, states, inputs, _M_switches_DO_NOT_TOUCH.all()).data;
+            outputs.data = calcInstantaneousOutputs(components, states, inputs, m_previous_switches.all()).data;
             states.I_L1 = outputs.I_L1;
             states.I_L2 = outputs.I_L2;
             states.I_L3 = outputs.I_L3;
@@ -614,7 +614,7 @@ void Model_diode::stepWithZeroCrossingDetection(double dt) {
 
 void Model_diode::stepModel(double dt) {
     // Update state-space matrices if needed
-    if (components != _M_components_DO_NOT_TOUCH || switches.all() != _M_switches_DO_NOT_TOUCH.all() || !m_solver.initialized()) {
+    if (components != m_previous_components || switches.all() != m_previous_switches.all() || !m_solver.initialized()) {
         assert(components.K1 != -1);
         assert(components.L1 != -1);
         assert(components.L2 != -1);
@@ -627,8 +627,8 @@ void Model_diode::stepModel(double dt) {
         assert(components.R_D1 != -1);
         assert(components.R_D2 != -1);
         assert(components.R_D3 != -1);
-        _M_components_DO_NOT_TOUCH = components;
-        _M_switches_DO_NOT_TOUCH = switches;
+        m_previous_components = components;
+        m_previous_switches = switches;
         m_ss = calcStateSpaceMatrices(components, switches.all());
         m_solver.updateSystem(m_ss.A, m_ss.B);
         m_backward_euler_pending = true;

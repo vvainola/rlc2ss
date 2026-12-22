@@ -82,7 +82,7 @@ std::optional<rlc2ss::ZeroCrossingEvent> [[ class_name ]]::checkZeroCrossingEven
 
 [[ class_name ]]::[[ class_name ]](Components const& c)
     : components(c),
-      _M_components_DO_NOT_TOUCH(c) {
+      m_previous_components(c) {
 }
 
 [[ diode_continuity_methods ]]
@@ -173,7 +173,7 @@ void [[ class_name ]]::stepWithZeroCrossingDetection(double dt) {
             // Inputs may have changed since the last step. Refresh dependent
             // states using the previous topology before checking the
             // requested topology for continuity.
-            outputs.data = calcInstantaneousOutputs(components, states, inputs, _M_switches_DO_NOT_TOUCH.all()).data;
+            outputs.data = calcInstantaneousOutputs(components, states, inputs, m_previous_switches.all()).data;
 [[ update_states | indent(8, true) ]]
             bool first_continuity_step = m_last_external_closed_switch_mask == ~uint64_t{0};
             bool external_switch_opened = (m_last_external_closed_switch_mask & ~external_closed_switch_mask) != 0;
@@ -237,10 +237,10 @@ void [[ class_name ]]::stepWithZeroCrossingDetection(double dt) {
 
 void [[ class_name ]]::stepModel(double dt) {
     // Update state-space matrices if needed
-    if (components != _M_components_DO_NOT_TOUCH || switches.all() != _M_switches_DO_NOT_TOUCH.all() || !m_solver.initialized()) {
+    if (components != m_previous_components || switches.all() != m_previous_switches.all() || !m_solver.initialized()) {
 [[ verify_components ]]
-        _M_components_DO_NOT_TOUCH = components;
-        _M_switches_DO_NOT_TOUCH = switches;
+        m_previous_components = components;
+        m_previous_switches = switches;
         m_ss = calcStateSpaceMatrices(components, switches.all());
         m_solver.updateSystem(m_ss.A, m_ss.B);
         m_backward_euler_pending = true;

@@ -147,8 +147,8 @@ class Model_input_current {
                Eigen::Matrix<double, NUM_STATES, NUM_INPUTS>>
         m_solver;
     StateSpaceMatrices m_ss;
-    Components _M_components_DO_NOT_TOUCH;
-    Switches _M_switches_DO_NOT_TOUCH;
+    Components m_previous_components;
+    Switches m_previous_switches;
     double m_dt_resolution = 0;
     TimestepErrorCorrectionMode m_dt_correction_mode = TimestepErrorCorrectionMode::NONE;
     double m_dt_error_accumulator = 0;

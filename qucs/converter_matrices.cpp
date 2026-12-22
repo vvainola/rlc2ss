@@ -559,7 +559,7 @@ std::optional<rlc2ss::ZeroCrossingEvent> Model_converter::checkZeroCrossingEvent
 
 Model_converter::Model_converter(Components const& c)
     : components(c),
-      _M_components_DO_NOT_TOUCH(c) {
+      m_previous_components(c) {
 }
 
 
@@ -671,7 +671,7 @@ void Model_converter::stepWithZeroCrossingDetection(double dt) {
             // Inputs may have changed since the last step. Refresh dependent
             // states using the previous topology before checking the
             // requested topology for continuity.
-            outputs.data = calcInstantaneousOutputs(components, states, inputs, _M_switches_DO_NOT_TOUCH.all()).data;
+            outputs.data = calcInstantaneousOutputs(components, states, inputs, m_previous_switches.all()).data;
             states.I_L_a = outputs.I_L_a;
             states.I_L_b = outputs.I_L_b;
             states.I_L_c = outputs.I_L_c;
@@ -745,7 +745,7 @@ void Model_converter::stepWithZeroCrossingDetection(double dt) {
 
 void Model_converter::stepModel(double dt) {
     // Update state-space matrices if needed
-    if (components != _M_components_DO_NOT_TOUCH || switches.all() != _M_switches_DO_NOT_TOUCH.all() || !m_solver.initialized()) {
+    if (components != m_previous_components || switches.all() != m_previous_switches.all() || !m_solver.initialized()) {
         assert(components.C_a != -1);
         assert(components.C_b != -1);
         assert(components.C_c != -1);
@@ -774,8 +774,8 @@ void Model_converter::stepModel(double dt) {
         assert(components.R_n_s != -1);
         assert(components.R_p_p != -1);
         assert(components.R_p_s != -1);
-        _M_components_DO_NOT_TOUCH = components;
-        _M_switches_DO_NOT_TOUCH = switches;
+        m_previous_components = components;
+        m_previous_switches = switches;
         m_ss = calcStateSpaceMatrices(components, switches.all());
         m_solver.updateSystem(m_ss.A, m_ss.B);
         m_backward_euler_pending = true;
