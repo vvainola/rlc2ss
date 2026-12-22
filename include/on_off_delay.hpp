@@ -49,17 +49,21 @@ class OnOffDelay {
     }
 
     operator bool() const {
-        if (m_forced_output) {
-            return *m_forced_output;
-        }
-        return m_output;
+        return m_output_forced ? m_forced_output : m_output;
     }
 
     bool output() const { return m_output; }
 
-    void forceOutput(std::optional<bool> output) { m_forced_output = output; }
-    std::optional<bool> forcedOutput() const { return m_forced_output; }
-    bool outputForced() const { return m_forced_output.has_value(); }
+    void forceOutput(std::optional<bool> output) {
+        m_output_forced = output.has_value();
+        m_forced_output = output.value_or(false);
+    }
+
+    std::optional<bool> forcedOutput() const {
+        return m_output_forced ? std::optional<bool>{m_forced_output} : std::nullopt;
+    }
+
+    bool outputForced() const { return m_output_forced; }
 
     double pendingTime() const {
         if (m_input != m_output) {
@@ -78,12 +82,8 @@ class OnOffDelay {
                 m_timer = 0.0;
             }
         }
-        if (m_forced_output) {
-            m_actual_output = *m_forced_output;
-            return *m_forced_output;
-        }
-        m_actual_output = m_output;
-        return m_output;
+        m_actual_output = static_cast<bool>(*this);
+        return m_actual_output;
     }
 
     void setOnOffDelays(double on_delay_time, double off_delay_time) {
@@ -97,7 +97,8 @@ class OnOffDelay {
     bool m_input = false;
     bool m_output = false;
     bool m_actual_output = false;
-    std::optional<bool> m_forced_output = std::nullopt;
+    bool m_output_forced = false;
+    bool m_forced_output = false;
     double m_timer = 0.0;
     double m_on_delay_time = 0.0;
     double m_off_delay_time = 0.0;
