@@ -183,7 +183,7 @@ void [[ class_name ]]::stepWithZeroCrossingDetection(double dt) {
             // adds a path; diode turn-off remains a complementarity/zero-crossing
             // problem and does not need the expensive continuity resolver.
             if (first_continuity_step || external_switch_opened) {
-                switches = resolveDiodeContinuity(components, states, inputs, switches, m_last_switch_mask);
+                switches = resolveDiodeContinuity(components, states, inputs, switches, m_last_switch_mask{% if num_diodes %}, m_diode_cache{% endif %});
                 m_last_switch_mask = switches.all();
             } else {
                 switches = releaseReverseCurrentDiodes(components, states, inputs, switches);

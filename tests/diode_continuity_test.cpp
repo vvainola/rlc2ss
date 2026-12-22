@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "diode_continuity.hpp"
+#include "diode_continuity_cache.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -18,6 +19,24 @@ auto mapEvaluator(std::unordered_map<uint64_t, DiodeContinuityMetrics> const& me
 }
 
 } // namespace
+
+TEST_CASE("Diode cache updates a rejected mask in place and evicts the least recently used entry") {
+    // A single set forces all keys to compete for the same two slots.
+    rlc2ss::DiodeContinuityCache<2> cache;
+    constexpr uint64_t high = uint64_t{1} << 60;
+    CHECK_FALSE(cache.find(0).has_value());
+    cache.store(0, 0);
+    cache.store(high, 1);
+    REQUIRE(cache.find(high) == 1);
+    cache.store(high, high + 1);
+    REQUIRE(cache.find(0) == 0);
+    cache.store(2, 3);
+    CHECK_FALSE(cache.find(high).has_value());
+    CHECK(cache.find(0) == 0);
+    CHECK(cache.find(2) == 3);
+    cache.store(2, high + 1);
+    CHECK(cache.find(2) == high + 1);
+}
 
 TEST_CASE("Reverse-current diode release converges after a topology cascade") {
     std::vector<uint64_t> evaluated_masks;

@@ -34,6 +34,25 @@ void checkModelsEqual(Model_diode const& actual, Model_diode const& expected) {
 
 } // namespace
 
+TEST_CASE("Diode warm starts are isolated between model instances") {
+    auto openSwitch = [](double voltage) {
+        Model_diode model(testComponents());
+        Model_diode::Inputs inputs;
+        model.switches.S1 = true;
+        model.step(0.0, inputs);
+        model.switches.S1 = false;
+        inputs.V1 = voltage;
+        model.step(0.0, inputs);
+        return model.switches.all();
+    };
+
+    // At zero bias both masks are valid. A different model's last solution
+    // must not change which one a fresh model selects.
+    auto const initial = openSwitch(0.0);
+    REQUIRE(openSwitch(-1.0) != initial);
+    CHECK(openSwitch(0.0) == initial);
+}
+
 TEST_CASE("Delayed switch uses the old topology until its event time") {
     Model_diode delayed(testComponents());
     Model_diode split(testComponents());

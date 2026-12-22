@@ -336,9 +336,8 @@ def render_diode_continuity_methods(
         {resolve_diodes_parameter_indent}{class_name}::States const& states,
         {resolve_diodes_parameter_indent}{class_name}::Inputs const& inputs,
         {resolve_diodes_parameter_indent}{class_name}::Switches const& switches,
-        {resolve_diodes_parameter_indent}uint64_t previous_topology_mask) {{
-            static std::mutex cache_mutex;
-            static std::unordered_map<uint64_t, uint64_t> diode_continuity_cache;
+        {resolve_diodes_parameter_indent}uint64_t previous_topology_mask,
+        {resolve_diodes_parameter_indent}rlc2ss::DiodeContinuityCache<>& diode_continuity_cache) {{
             uint64_t external_closed_switch_mask = externalClosedSwitchMask(switches);
             uint64_t initial_solver_closed_diode_mask = solverClosedDiodeMask(switches);
 
@@ -391,14 +390,7 @@ def render_diode_continuity_methods(
             rlc2ss::hash_combine(cache_key, initial_solver_closed_diode_mask);
             rlc2ss::hash_combine(cache_key, inductorCurrentSignMask(states));
 
-            std::optional<uint64_t> cached_mask;
-            {{
-                std::scoped_lock<std::mutex> lock(cache_mutex);
-                if (auto cached = diode_continuity_cache.find(cache_key); cached != diode_continuity_cache.end()) {{
-                    cached_mask = cached->second;
-                }}
-            }}
-            if (cached_mask) {{
+            if (auto cached_mask = diode_continuity_cache.find(cache_key)) {{
                 rlc2ss::DiodeContinuityMetrics cached_metrics = evaluate_mask(*cached_mask);
                 if (rlc2ss::diodeContinuityValid(cached_metrics, rlc2ss::DIODE_CONTINUITY_TOLERANCE)) {{
                     return applySolverDiodeMask(switches, *cached_mask);
@@ -415,10 +407,7 @@ def render_diode_continuity_methods(
                 evaluate_mask);
 
             if (selection.found) {{
-                {{
-                    std::scoped_lock<std::mutex> lock(cache_mutex);
-                    diode_continuity_cache[cache_key] = selection.mask;
-                }}
+                diode_continuity_cache.store(cache_key, selection.mask);
                 return applySolverDiodeMask(switches, selection.mask);
             }}
 

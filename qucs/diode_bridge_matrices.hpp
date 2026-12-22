@@ -7,6 +7,7 @@
 #pragma warning(disable : 4408) // anonymous struct did not declare any data members
 #pragma warning(disable : 5054) // operator '&': deprecated between enumerations of different types
 
+#include "diode_continuity_cache.hpp"
 #include "on_off_delay.hpp"
 #include "integrator.hpp"
 #include "rlc2ss.h"
@@ -193,6 +194,7 @@ class Model_diode_bridge {
     bool m_backward_euler_pending = false;
     uint64_t m_last_external_closed_switch_mask = ~uint64_t{0};
     uint64_t m_last_switch_mask = 0;
+    rlc2ss::DiodeContinuityCache<> m_diode_cache;
     using ZeroCrossCallback = std::function<std::optional<rlc2ss::ZeroCrossingEvent>(Outputs const& prev_outputs, Outputs const& new_outputs)>;
     std::vector<ZeroCrossCallback> m_zero_crossing_callbacks;
     static_assert(sizeof(double) * NUM_STATES == sizeof(States));

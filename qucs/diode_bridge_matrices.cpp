@@ -290,9 +290,8 @@ Model_diode_bridge::Switches resolveDiodeContinuity(Model_diode_bridge::Componen
                                                     Model_diode_bridge::States const& states,
                                                     Model_diode_bridge::Inputs const& inputs,
                                                     Model_diode_bridge::Switches const& switches,
-                                                    uint64_t previous_topology_mask) {
-    static std::mutex cache_mutex;
-    static std::unordered_map<uint64_t, uint64_t> diode_continuity_cache;
+                                                    uint64_t previous_topology_mask,
+                                                    rlc2ss::DiodeContinuityCache<>& diode_continuity_cache) {
     uint64_t external_closed_switch_mask = externalClosedSwitchMask(switches);
     uint64_t initial_solver_closed_diode_mask = solverClosedDiodeMask(switches);
 
@@ -343,14 +342,7 @@ Model_diode_bridge::Switches resolveDiodeContinuity(Model_diode_bridge::Componen
     rlc2ss::hash_combine(cache_key, initial_solver_closed_diode_mask);
     rlc2ss::hash_combine(cache_key, inductorCurrentSignMask(states));
 
-    std::optional<uint64_t> cached_mask;
-    {
-        std::scoped_lock<std::mutex> lock(cache_mutex);
-        if (auto cached = diode_continuity_cache.find(cache_key); cached != diode_continuity_cache.end()) {
-            cached_mask = cached->second;
-        }
-    }
-    if (cached_mask) {
+    if (auto cached_mask = diode_continuity_cache.find(cache_key)) {
         rlc2ss::DiodeContinuityMetrics cached_metrics = evaluate_mask(*cached_mask);
         if (rlc2ss::diodeContinuityValid(cached_metrics, rlc2ss::DIODE_CONTINUITY_TOLERANCE)) {
             return applySolverDiodeMask(switches, *cached_mask);
@@ -367,10 +359,7 @@ Model_diode_bridge::Switches resolveDiodeContinuity(Model_diode_bridge::Componen
         evaluate_mask);
 
     if (selection.found) {
-        {
-            std::scoped_lock<std::mutex> lock(cache_mutex);
-            diode_continuity_cache[cache_key] = selection.mask;
-        }
+        diode_continuity_cache.store(cache_key, selection.mask);
         return applySolverDiodeMask(switches, selection.mask);
     }
 
@@ -644,7 +633,7 @@ void Model_diode_bridge::stepWithZeroCrossingDetection(double dt) {
             // adds a path; diode turn-off remains a complementarity/zero-crossing
             // problem and does not need the expensive continuity resolver.
             if (first_continuity_step || external_switch_opened) {
-                switches = resolveDiodeContinuity(components, states, inputs, switches, m_last_switch_mask);
+                switches = resolveDiodeContinuity(components, states, inputs, switches, m_last_switch_mask, m_diode_cache);
                 m_last_switch_mask = switches.all();
             } else {
                 switches = releaseReverseCurrentDiodes(components, states, inputs, switches);
